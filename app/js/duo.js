@@ -10,11 +10,9 @@ const WIN = 11;
 const CYCLE = ["me", "o1", "ally", "o2"];
 const TEAM = { me: "us", ally: "us", o1: "them", o2: "them" };
 const PASS_GUARD_MS = 400; // toque duplo em PASSAR não devolve a vez
-const POINT_GUARD_MS = 350; // toque logo depois de passar a vez não vira ponto
 
 let D = null; // estado guardado em rbt_duo
 let guide = null; // { step, then } quando o guia está aberto
-let guardUntil = 0;
 
 // ---------- estado ----------
 function valid(o) {
@@ -29,7 +27,7 @@ function read() {
   try { const o = JSON.parse(raw); return valid(o) ? o : null; } catch (e) { return null; }
 }
 function persist() { try { if (D) localStorage.setItem(KEY, JSON.stringify(D)); else localStorage.removeItem(KEY); } catch (e) {} }
-export const duoInPlay = () => { const o = read(); return !!(o && o.phase === "play"); };
+export const duoInPlay = () => { const o = read(); return !!(o && (o.phase === "play" || o.phase === "over")); };
 
 function fresh() {
   const last = prefs.duo && typeof prefs.duo === "object" ? prefs.duo : {};
@@ -43,6 +41,8 @@ const active = () => turnOf(D.passes);
 const nextP = () => turnOf(D.passes + 1);
 const order = () => [0, 1, 2, 3].map((i) => turnOf(i));
 const nm = (k) => D.p[k] || "—";
+// nome curto para a mesa: sem o subtítulo ("Master Yi - Wuju Master" → "Master Yi")
+const sn = (k) => (D.p[k] || "—").split(" - ")[0];
 const roundNo = () => Math.floor(D.passes / 4) + 1;
 
 // ---------- tela ligada ----------
@@ -72,10 +72,10 @@ const GUIDE = [
     "No primeiro turno, quem começa não compra carta e o último da ordem canaliza 1 runa a mais.",
   ] },
   { h: "JOGANDO COM O PARCEIRO", fig: "ally", li: [
-    "Cada um mexe só nas próprias unidades. \"Aliado\" nas cartas inclui as unidades do parceiro.",
-    "Cada battlefield tem no máximo 2 jogadores, sempre adversários: você não move unidades para onde o parceiro está, nem esconde cartas num battlefield dele.",
-    "No turno do parceiro, você só joga se ele convidar, usando a prioridade dele.",
-    "Pode mostrar a mão e combinar jogadas com o parceiro, sem atrasar a partida.",
+    "Cada um mexe só nas próprias unidades. \"Aliado\" nas cartas inclui as do parceiro.",
+    "No máximo 2 jogadores por battlefield, sempre adversários: nada de unidades ou cartas escondidas onde o parceiro está.",
+    "No turno do parceiro, você só joga se ele convidar.",
+    "Pode mostrar a mão e combinar jogadas, sem atrasar a partida.",
   ] },
   { h: "PONTUAR E FECHAR", fig: "score", li: [
     "Cada battlefield pontua só 1 vez por turno para a dupla.",
@@ -114,7 +114,7 @@ function closeGuide() {
 // ---------- setup ----------
 function seatBtn(k) {
   const on = D.first === k, idx = (CYCLE.indexOf(k) - CYCLE.indexOf(D.first) + 4) % 4 + 1;
-  return `<button type="button" class="ds-seat ${TEAM[k]}${on ? " on" : ""}" data-first="${k}" role="radio" aria-checked="${on}" aria-label="${idx}º: ${esc(nm(k))}${on ? ", começa" : ""}">${avatar(D.p[k], 34)}<span>${idx} · ${esc(D.p[k] || "?")}${on ? " ▶" : ""}</span></button>`;
+  return `<button type="button" class="ds-seat ${TEAM[k]}${on ? " on" : ""}" data-first="${k}" role="radio" aria-checked="${on}" aria-label="${idx}º: ${esc(nm(k))}${on ? ", começa" : ""}">${avatar(D.p[k], 34)}<span>${idx} · ${esc(D.p[k] ? sn(k) : "?")}${on ? " ▶" : ""}</span></button>`;
 }
 function renderSetup() {
   const el = $("#duo");
@@ -128,7 +128,7 @@ function renderSetup() {
     <p class="m">Parceiros não podem usar a mesma lenda. As lendas ficam salvas para a próxima partida.</p>
     <div class="ds-first" role="group" aria-label="Quem começa"><h2>QUEM COMEÇA</h2>
       <div class="ds-seats" role="radiogroup" aria-label="Toque em quem começa">${seatBtn("o1")}${seatBtn("o2")}${seatBtn("me")}${seatBtn("ally")}</div>
-      <div class="ds-ord"><span class="m">Ordem: ${ord.map((k) => esc(nm(k))).join(" ▸ ")}</span><button type="button" class="btn" id="ds-coin">⚄ SORTEAR</button></div>
+      <div class="ds-ord"><span class="m">Ordem: ${ord.map((k) => esc(sn(k))).join(" ▸ ")}</span><button type="button" class="btn" id="ds-coin">⚄ SORTEAR</button></div>
     </div>
     <button type="button" class="go" id="ds-start">COMEÇAR ▶</button>
   </div>${guide ? guideHTML() : ""}`;
@@ -140,35 +140,36 @@ function startGame() {
   if (D.p.o1 === D.p.o2) { toast("Os oponentes não podem usar a mesma lenda"); return; }
   prefs.duo = { ...D.p }; savePrefs();
   D.phase = "play"; D.pts = { us: 0, them: 0 }; D.log = []; D.passes = 0; D.startedAt = Date.now(); D.endedAt = null; D.winner = null;
+  const t = document.getElementById("toast"); if (t) t.classList.remove("on");
   persist(); render();
-  const o = order();
-  toast(`Primeiro turno: ${nm(o[0])} não compra; ${nm(o[3])} canaliza 1 runa a mais.`, null, 4500);
 }
 
 // ---------- placar ----------
 function half(team) {
   const us = team === "us", a = us ? "me" : "o1", b = us ? "ally" : "o2", act = active(), here = TEAM[act] === team;
   const pts = D.pts[team], title = us ? "SUA DUPLA" : "DUPLA DELES", mark = us ? "▲" : "◆";
-  const who = here ? `<span class="dh-on">${esc(nm(act))} jogando</span>` : `<span class="dh-w">${esc(nm(a))} &amp; ${esc(nm(b))}</span>`;
+  const who = here ? `<span class="dh-on">${esc(sn(act))} jogando</span>` : `<span class="dh-w">${esc(sn(a))} &amp; ${esc(sn(b))}</span>`;
   const av = (k) => `<span class="dh-av${here ? (k === act ? " on" : " dim") : ""}">${avatar(D.p[k], 44)}</span>`;
   const last = pts === WIN - 1;
   return `<section class="dh ${team}${here ? " here" : ""}${last ? " last" : ""}" aria-label="${title}${here ? ", na vez" : ""}">
-    <div class="dh-h"><div class="dh-avs">${av(a)}${av(b)}</div><div class="dh-n"><span class="dh-t"><span aria-hidden="true">${mark}</span> ${title}</span>${who}</div>${here ? '<span class="dh-vez">▶ VEZ</span>' : ""}</div>
-    ${last ? '<p class="dh-last"><b>FALTA 1</b> · para fechar por conquer, pontue todos os battlefields do turno</p>' : ""}
-    <button type="button" class="dh-plus" data-team="${team}" aria-label="Mais 1 ponto para ${us ? "sua dupla" : "a dupla deles"} (${pts} de ${WIN})"><output class="dh-pts" aria-live="polite">${pts}</output><span class="dh-de">DE ${WIN} · FALTAM ${Math.max(0, WIN - pts)}</span>${last ? "" : '<span class="dh-hint">toque para +1</span>'}</button>
-    <div class="dh-f"><button type="button" class="dh-minus" data-team="${team}" aria-label="Tirar 1 ponto de ${us ? "sua dupla" : "a dupla deles"}"${pts ? "" : " disabled"}>−1</button></div>
+    <div class="dh-h"><div class="dh-avs">${av(a)}${av(b)}</div><div class="dh-n"><span class="dh-t"><span aria-hidden="true">${mark}</span> ${title}</span>${who}</div><button type="button" class="dh-minus" data-team="${team}" aria-label="Tirar 1 ponto de ${us ? "sua dupla" : "a dupla deles"}"${pts ? "" : " disabled"}>−1</button></div>
+    <button type="button" class="dh-plus" data-team="${team}" aria-label="Mais 1 ponto para ${us ? "sua dupla" : "a dupla deles"} (${pts} de ${WIN})"><output class="dh-pts" aria-live="polite">${pts}</output><span class="dh-de">${last ? '<b class="dh-f1">FALTA 1 PONTO</b>' : `DE ${WIN} · FALTAM ${Math.max(0, WIN - pts)}`}</span>${last ? "" : '<span class="dh-hint">toque para +1</span>'}</button>
   </section>`;
 }
 function strip() {
   const act = active(), nx = nextP(), o = order();
-  const who = act === "me" ? `SUA VEZ · ${esc(nm(act).toUpperCase())}` : `VEZ DE ${esc(nm(act).toUpperCase())}`;
+  const who = act === "me" ? `SUA VEZ` : `VEZ DE ${esc(sn(act).toUpperCase())}`;
+  // aviso do 1º turno de cada um, só quando vale: quem começa não compra; o último canaliza 1 runa a mais
+  const at10 = D.pts.us === WIN - 1 || D.pts.them === WIN - 1;
+  const tip = at10 ? `<b>Último ponto:</b> para fechar por conquer, pontue todos os battlefields do turno.` : D.passes === 0 ? `Primeiro turno: <b>${esc(sn(act))}</b> não compra carta.` : D.passes === 3 ? `Primeiro turno de <b>${esc(sn(act))}</b>: canaliza 1 runa a mais.` : "";
   const seq = o.map((k, i) => `<span class="dm-av${k === act ? " on" : ""}">${avatar(D.p[k], 30)}</span>${i < 3 ? '<i aria-hidden="true">▸</i>' : ""}`).join("");
   return `<div class="dm">
-    <span class="dm-mir" aria-hidden="true">VEZ DE ${esc(nm(act).toUpperCase())}</span>
-    <div class="dm-r"><span class="dm-who" role="status">${who}</span><span class="dm-ff">FOR FUN · R${roundNo()}</span></div>
-    <div class="dm-seq" aria-label="Ordem: ${o.map((k) => esc(nm(k))).join(", ")}">${seq}<span class="dm-nx">depois: <b>${esc(nm(nx))}</b></span></div>
+    <span class="dm-mir" aria-hidden="true">VEZ DE ${esc(sn(act).toUpperCase())}</span>
+    <div class="dm-r"><span class="dm-who" role="status">${who}</span><span class="dm-ff">R${roundNo()}</span></div>
+    <div class="dm-seq" aria-label="Ordem: ${o.map((k) => esc(nm(k))).join(", ")}">${seq}</div>
+    ${tip ? `<p class="dm-tip" role="note">${tip}</p>` : ""}
     <div class="dm-b"><button type="button" class="mb" id="dm-undo" aria-label="Desfazer última ação"${D.log.length ? "" : " disabled"}>↶</button>
-      <button type="button" class="mb pass" id="dm-pass" aria-label="Passar a vez para ${esc(nm(nx))}">PASSAR ▶ ${esc(nm(nx).toUpperCase())}</button>
+      <button type="button" class="mb pass" id="dm-pass" aria-label="Passar a vez para ${esc(nm(nx))}"><span class="ps-a">PASSAR ▶</span><span class="ps-b">para ${esc(sn(nx))}</span></button>
       <button type="button" class="mb" id="dm-menu" aria-label="Regras e opções">?</button></div>
   </div>`;
 }
@@ -176,18 +177,31 @@ function renderPlay() {
   $("#duo").innerHTML = `<div class="duo-board">${half("them")}${strip()}${half("us")}</div>${guide ? guideHTML() : ""}`;
 }
 function point(team, d) {
-  if (Date.now() < guardUntil && d > 0) return;
   const v = D.pts[team] + d; if (v < 0) return;
   D.pts[team] = v; D.log.push({ k: "pt", team, d, t: Date.now() });
   persist();
   try { if (navigator.vibrate) navigator.vibrate(d > 0 ? 18 : 8); } catch (e) {}
-  if (d > 0 && v >= WIN) { const t = document.getElementById("toast"); if (t) t.classList.remove("on"); D.phase = "over"; D.winner = team; D.endedAt = Date.now(); persist(); wake(false); buzz(team); }
-  render();
+  if (d > 0 && v >= WIN) { D.phase = "over"; D.winner = team; D.endedAt = Date.now(); persist(); wake(false); buzz(team); return render(); }
+  patchScores();
+}
+// Atualiza só os números (os botões continuam os mesmos elementos: um 2º toque rápido não se perde).
+// Entrar ou sair dos 10 pontos muda o layout da metade: aí redesenha tudo.
+function patchScores() {
+  const board = $("#duo .duo-board"); if (!board) return render();
+  for (const team of ["us", "them"]) {
+    const sec = $(".dh." + team, board), pts = D.pts[team];
+    if (!sec || sec.classList.contains("last") !== (pts === WIN - 1)) return renderPlay(); // FALTA 1 e regra na faixa
+    $(".dh-pts", sec).textContent = pts;
+    $(".dh-de", sec).textContent = `DE ${WIN} · FALTAM ${Math.max(0, WIN - pts)}`;
+    $(".dh-plus", sec).setAttribute("aria-label", `Mais 1 ponto para ${team === "us" ? "sua dupla" : "a dupla deles"} (${pts} de ${WIN})`);
+    $(".dh-minus", sec).disabled = !pts;
+  }
+  const u = $("#dm-undo"); if (u) u.disabled = !D.log.length;
 }
 let lastPass = 0;
 function pass() {
   if (Date.now() - lastPass < PASS_GUARD_MS) return;
-  lastPass = Date.now(); guardUntil = Date.now() + POINT_GUARD_MS;
+  lastPass = Date.now();
   D.passes++; D.log.push({ k: "turn", t: Date.now() });
   persist(); render();
 }
@@ -219,10 +233,10 @@ function renderOver() {
     <span class="do-k">2v2 FOR FUN</span>
     <h2 class="do-t">${us ? "SUA DUPLA<br>VENCEU" : "A DUPLA DELES<br>VENCEU"}</h2>
     <div class="do-s"><div class="do-tm us${us ? "" : " dim"}"><span class="do-l">▲ SUA DUPLA</span>${pair("me", "ally", 48)}</div><b aria-label="${D.pts.us} a ${D.pts.them}">${D.pts.us}–${D.pts.them}</b><div class="do-tm them${us ? " dim" : ""}"><span class="do-l">◆ DUPLA DELES</span>${pair("o1", "o2", 48)}</div></div>
-    <p class="do-meta">${mins ? mins + " min · " : ""}${roundNo()} rodada${roundNo() > 1 ? "s" : ""} · ${esc(nm(D.first))} começou</p>
+    <p class="do-meta">${mins ? mins + " min · " : ""}${roundNo()} rodada${roundNo() > 1 ? "s" : ""} · ${esc(sn(D.first))} começou</p>
     <p class="do-note">Partida for fun: não vai para o Histórico.</p>
     <div class="do-a"><button type="button" class="go" id="do-again">JOGAR DE NOVO</button>
-      <p class="m do-sub">mesmas duplas · ${esc(nm(nextFirst))} começa (quem perdeu)</p>
+      <p class="m do-sub">mesmas duplas · ${esc(sn(nextFirst))} começa (quem perdeu)</p>
       <div class="do-two"><button type="button" class="btn" id="do-teams">TROCAR DUPLAS</button><button type="button" class="btn" id="do-exit">SAIR</button></div>
       <button type="button" class="do-undo" id="do-undo">↶ marcou errado? desfazer o último ponto</button></div>
   </div>`;
@@ -242,6 +256,7 @@ export function duoBack() {
   if (guide) { closeGuide(); return true; }
   if (D && D.phase === "setup") { D = null; persist(); showView("add"); return true; }
   if (D && D.phase === "over") { D = null; persist(); showView("add"); return true; }
+  if (D && D.phase === "play") menu();
   return true;
 }
 function bind() {
@@ -263,7 +278,7 @@ function bind() {
     if (b.id === "ds-back") { D = null; persist(); showView("add"); return; }
     if (b.id === "ds-help") return openGuide(0);
     if (b.dataset.first) { D.first = b.dataset.first; persist(); renderSetup(); return; }
-    if (b.id === "ds-coin") { D.first = CYCLE[Math.floor(Math.random() * 4)]; persist(); renderSetup(); toast(`Sorteio: ${nm(D.first)} começa`); return; }
+    if (b.id === "ds-coin") { D.first = CYCLE[Math.floor(Math.random() * 4)]; persist(); renderSetup(); toast(`Sorteio: ${sn(D.first)} começa`); return; }
     if (b.id === "ds-start") return startGame();
     // placar
     if (b.classList.contains("dh-plus")) return point(b.dataset.team, 1);

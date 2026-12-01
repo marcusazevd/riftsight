@@ -37,3 +37,31 @@ Placar de duplas para partidas 2v2 casuais, com base no ciclo 11 dos mockups (ca
 
 - Confirmar o status do Master Yi na banlist do 2v2 depois de 23/11 (o guia fala só em "banlist própria").
 - Testar na mesa com o grupo: tamanho do −1 e se a metade girada é lida bem do outro lado.
+
+---
+
+# 0.9.6.1 · Bateria de usabilidade do 2v2
+
+Bateria automatizada (Playwright, Chromium mobile) em 5 tamanhos: 320×568, 360×640, 390×844, 412×915 e 768×1024. Cada tamanho rodou com nomes curtos (Jinx, Lux, Ahri, Viktor) e com os nomes mais longos (Master Yi - Wuju Bladesman, Renata Glasc, Miss Fortune, Master Yi - Wuju Master). A bateria mede alvos de toque < 44 px, texto cortado, elementos fora da tela, conteúdo que exige rolagem, avisos cobrindo botões, axe (WCAG 2 A/AA + boas práticas), toques rápidos, toque logo depois de passar a vez, voltar do Android e reabrir o app. **Antes: 51 achados. Depois: 4**, todos de rolagem do guia em 320 e 360 px, aceitos porque os botões agora ficam fixos embaixo.
+
+## Corrigido
+
+| # | Problema | Correção |
+|---|---|---|
+| U1 | **Toques rápidos no +1 perdiam ponto**: cada toque redesenhava o placar inteiro, e o 2º toque caía num botão que já não existia | O +1 só atualiza os números; os botões continuam os mesmos. Teste: 7 toques com 25 ms de intervalo = 7 pontos |
+| U2 | **+1 logo depois de PASSAR era ignorado sem aviso** (bloqueio de 350 ms), o que atrapalhava o hold no começo do turno | Bloqueio removido: o layout não muda de lugar ao passar a vez. O toque duplo em PASSAR continua protegido |
+| U3 | O aviso do 1º turno (toast) cobria até 74% do +1 da sua dupla | O aviso virou uma linha na faixa do meio, no momento certo: no 1º turno de quem começa ("não compra carta") e no do último da ordem ("canaliza 1 runa a mais") |
+| U4 | Nomes longos cortados na faixa ("VEZ DE MISS FORTUNE"), no PASSAR, em "depois:", no nome das duplas e nos assentos do setup | Nome curto na mesa ("Master Yi - Wuju Master" → "Master Yi"); a vez quebra em até 2 linhas; o PASSAR tem 2 linhas ("PASSAR ▶" / "para Renata Glasc"); "depois:" saiu (o PASSAR já diz) |
+| U5 | Em telas baixas (320×568, 360×640) o número da dupla cortava, e aos 10 pontos o botão de +1 caía para 15–40 px | O "▶ VEZ" saiu do cabeçalho (a moldura e "fulano jogando" já mostram), o −1 subiu para o canto do cabeçalho, o "FALTA 1" virou o texto do próprio número e o número encolhe em telas baixas |
+| U6 | A regra do último ponto ocupava as duas metades | Uma linha só na faixa do meio, enquanto alguma dupla está com 10 |
+| U7 | Voltar do Android durante a partida não fazia nada visível | Abre o menu (Como jogar, Pausar e sair, Descartar); voltar de novo fecha o menu |
+| U8 | Ao reabrir o app no fim de jogo, a tela de fim sumia e o atalho não oferecia retomar | O fim de jogo conta como partida aberta: reabre direto nele, e o atalho mostra RETOMAR |
+| U9 | O guia em telas pequenas deixava o botão PRÓXIMA fora da tela | Os botões ficam fixos embaixo, o texto é mais compacto em telas baixas e a tela 3 foi enxugada |
+| U10 | O aviso de lenda repetida do setup seguia na tela ao começar a partida | Some ao começar |
+
+## Sem mudança
+
+- axe: nenhuma violação no setup, guia, placar e fim de jogo (24 a 35 verificações aprovadas por tela).
+- Contador 1v1 e o restante do app: os testes de regressão passam.
+
+APK 0.9.6.1 (versionCode 15), com a mesma chave.
