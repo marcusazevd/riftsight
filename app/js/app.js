@@ -5,6 +5,7 @@ import { $, $$, toast, RUNE, esc, dialog, setBadge } from "./ui.js";
 import { applyTheme, showView, currentView, rerender, allBattlefields, knownBattlefields, bfKey, readLive, liveLost } from "./core.js";
 import { initRegister, refreshAdd, closeBfSheet, leaveAdd } from "./register.js";
 import { initLive, liveBack } from "./live.js";
+import { initDuo, duoBack, duoInPlay } from "./duo.js";
 import { initViews, refreshMore, moreBack, leaveDeckEditor } from "./views.js";
 import { maybeStartJourney, journeyBack } from "./onboard.js";
 import { initAnalysis, statsBack } from "./analysis.js";
@@ -36,7 +37,7 @@ function boot() {
   applyTheme();
   document.body.insertAdjacentHTML("afterbegin", `<main>
     <header class="top"><div class="brand"><span class="mark">${RUNE}</span><div><h1>Riftsight</h1><small>Conquer · Hold · Understand</small></div></div><div class="rec" id="rec"></div></header>
-    <section id="add"></section><section id="live" class="hide"></section><section id="stats" class="hide"></section><section id="hist" class="hide"></section><section id="more" class="hide"></section>
+    <section id="add"></section><section id="live" class="hide"></section><section id="duo" class="hide"></section><section id="stats" class="hide"></section><section id="hist" class="hide"></section><section id="more" class="hide"></section>
   </main>
   <footer class="fan">App de fã, não oficial. Sem vínculo com a Riot Games.</footer>
   <nav aria-label="Navegação">
@@ -48,7 +49,7 @@ function boot() {
   const navH = () => { const n = document.querySelector("nav"); if (n) document.documentElement.style.setProperty("--navh", n.offsetHeight + "px"); };
   navH(); addEventListener("resize", navH);
   try { new ResizeObserver(navH).observe(document.querySelector("nav")); } catch (e) {} // a fonte carrega depois e muda a altura
-  initRegister(); initLive(); initViews(); initAnalysis();
+  initRegister(); initLive(); initDuo(); initViews(); initAnalysis();
   watchKeyboard();
   // seletor de battlefield (botões): escolhe, desmarca ou adiciona outro
   document.addEventListener("click", async (e) => {
@@ -76,13 +77,13 @@ function boot() {
     renderHeader();
     const v = currentView();
     const imgsChanged = st.imagesAt && st.imagesAt !== lastImgs; if (imgsChanged) lastImgs = st.imagesAt;
-    if (v === "more") refreshMore(); else if (v === "add") refreshAdd(); else if (v === "live") { if (imgsChanged) showView("live"); } else rerender();
+    if (v === "more") refreshMore(); else if (v === "add") refreshAdd(); else if (v === "live" || v === "duo") { if (imgsChanged) showView(v); } else rerender();
   });
   S.onError((msg) => toast(msg, null, 6000));
   renderHeader();
   // retoma o contador se havia partida em andamento
   const live = readLive();
-  showView(live && live.phase === "play" ? "live" : "add");
+  showView(live && live.phase === "play" ? "live" : duoInPlay() ? "duo" : "add");
   S.init();
   if (S.getState().corruptAt) setTimeout(() => dialog({ title: "Cópia local danificada", body: "<p>Os dados salvos neste aparelho estavam danificados e não puderam ser lidos. O conteúdo foi guardado à parte, sem ser apagado.</p><p class=\"m\">Importe seu último backup em Mais › Backup" + (window.RBTAndroid ? " (o app também guarda um backup automático em Downloads/Riftsight)" : "") + ".</p>" }), 600);
   else { const msg = repairNote(); if (msg) setTimeout(() => toast(msg, null, 10000), 600); }
@@ -166,6 +167,7 @@ function androidBridge() {
     const v = currentView();
     // contador: no setup volta para Registrar; em jogo fica como estava (o placar segue guardado)
     if (v === "live") return liveBack();
+    if (v === "duo") return duoBack();
     // subtelas voltam um nível antes de sair da aba
     if (v === "more" && moreBack()) return true;
     if (v === "stats" && statsBack()) return true;

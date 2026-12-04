@@ -3,6 +3,7 @@ import { DOMAINS, LEGENDS, EVENT_TYPES, BO3_EVENT_TYPES } from "./data.js";
 import * as S from "./store.js";
 import { esc, $, $$, avatar, domainPair, legendInfo, legendColors, dialog, confirmBox, promptBox, toast, RUNE } from "./ui.js";
 import { backupBanner, handleBackupBanner } from "./views.js";
+import { openDuo, duoInPlay } from "./duo.js";
 import { RES, prefs, savePrefs, toLocalInput, toLocalDate, fromLocalInput, fmtDate, knownMyBattlefields, resultFromGames, eventRecord, registerView, showView, currentView, readLive, canonBf, bfKey, allBattlefields, KIND_LABEL, recTxt, recHTML, recPlain, roundText } from "./core.js";
 
 let F;
@@ -340,7 +341,7 @@ function render() {
   const open = !!(F.editId || F.manual);
   const lv = readLive(), liveOn = !!(lv && lv.phase !== "setup");
   el.innerHTML = `${F.editId ? "" : statusStrip()}${F.editId ? "" : liveOn ? '<div class="evbar live"><div><b>Partida em andamento</b><div class="m">O contador guardou o placar.</div></div><button class="btn pri" type="button" id="go-resume">Retomar</button></div>' : ""}${F.editId ? "" : eventBanner()}${SV && SV.form && open ? "" : savedStrip()}
-  ${F.editId ? "" : `<div class="herorow"><button class="go big-go" id="go-live" type="button"><span>NOVA PARTIDA<small>Contador de pontos${F.eventId && S.evt(F.eventId) ? " · rodada " + nextRound(F.eventId) : ""}</small></span></button>${S.openEvent() ? "" : `<button class="evchip" type="button" id="ev-start"><b>＋</b>EVENTO</button>`}</div>
+  ${F.editId ? "" : `<div class="herorow"><button class="go big-go" id="go-live" type="button"><span>NOVA PARTIDA<small>Contador de pontos${F.eventId && S.evt(F.eventId) ? " · rodada " + nextRound(F.eventId) : ""}</small></span></button>${S.openEvent() ? "" : `<button class="evchip" type="button" id="ev-start"><b>＋</b>EVENTO</button>`}</div><button class="duo-go${duoInPlay() ? " on" : ""}" type="button" id="duo-go"><b>2v2</b><span>${duoInPlay() ? "Partida 2v2 em andamento" : "For fun · placar de duplas"}</span><i aria-hidden="true">${duoInPlay() ? "RETOMAR ▶" : "▶"}</i></button>
   <button class="manual-t${F.manual ? " open" : ""}" id="f-manual" type="button" aria-expanded="${!!F.manual}"><span>${S.openEvent() ? "Registrar rodada já jogada, ID ou bye" : "Registrar partida já jogada"}</span><i>${F.manual ? "▴" : "▾"}</i></button>`}
   ${SV && SV.form && open ? savedStrip() : ""}<div class="card mcard${open ? "" : " hide"}${F.kind ? " kind" : ""}" id="f-card">
     ${F.editId ? `<h2>${F.kind ? "Editar rodada" : "Editar partida"}</h2>` : ""}
@@ -545,6 +546,7 @@ function bind() {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.bk) { collect(); await handleBackupBanner(b); render(); return; }
     if (b.id === "go-live") return showView("live", { setup: true });
+    if (b.id === "duo-go") return openDuo();
     if (b.id === "go-resume") return showView("live");
     if (b.id === "ev-start") { const ev = await startEvent(); if (ev) { collect(); F.eventId = ev.id; F.ctx = ev.type; if (!F.result && !F.games.some((g) => g.result)) F.fmt = defaultFmt(ev); if (ev.deckId) { const d = S.deck(ev.deckId); F.deckId = d.id; F.my = d.legend; F.versionId = ev.versionId; } render(); } return; }
     if (b.id === "ev-close") { const ev = S.openEvent(); if (ev && (await closeEvent(ev))) { F.eventId = null; F.ctx = freeCtx(); F.kind = ""; render(); } return; }
